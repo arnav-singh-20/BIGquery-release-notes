@@ -1,82 +1,140 @@
 # BigQuery Release Notes Dashboard & Share Tool
 
-A modern, high-performance web application built with **Python Flask** and **Vanilla HTML/CSS/JavaScript** that aggregates Google BigQuery Release Notes from the official Atom feed, organizes them, and allows you to share any update directly to X (Twitter) via a custom composer and character-safe Twitter Web Intent.
-
-## Key Features
-
-- **Automated RSS/Atom Parsing**: Fetches release notes from the official GCF feeds and splits each day's entry into granular, readable update cards (e.g. distinguishing Features, Issues, Changes, and Deprecations).
-- **Intelligent Caching**: Caches feed responses in-memory for 5 minutes to prevent redundant network requests and maximize performance. Supports forced bypass via the UI Refresh button.
-- **Modern Search & Filter System**:
-  - Full-text search across all notes, categories, and dates.
-  - Category-based filter tabs (Features, Changes, Issues, Deprecations, General) showing real-time counts.
-  - Reset control in empty results views.
-- **Premium Glassmorphic Design**: A responsive, high-contrast dark dashboard inspired by developer tools, utilizing Outfit and Inter fonts, hover effects, staggered fade-in animations, custom scrollbars, and animated skeleton loading states.
-- **X/Twitter Composer Modal**:
-  - Leverages native, accessible HTML5 `<dialog>` elements with safe click-outside dismissal (including custom fallback logic for Safari).
-  - Dynamic tweet template constructor that automatically keeps character length under the 280-character limit by smart-truncating only the description while preserving headers, hashtags, and links.
-  - Visual character counter with an SVG circular progress ring that warns you when approaching or exceeding the character limit.
-  - Dispatches to X via Web Intent (secure client-side redirect), allowing you to review the draft in your active Twitter session without requiring API credentials or OAuth setups.
+A modern, high-performance web dashboard built with **Python Flask** and **Vanilla HTML5/CSS3/JavaScript (ES6)**. It aggregates Google BigQuery Release Notes from the official Atom feed, segments daily updates into distinct searchable cards, and provides a custom composer to edit and share updates on X (Twitter) via character-safe Web Intents.
 
 ---
 
-## File Structure
+## 🏗️ Architecture & Flow
+
+```mermaid
+graph TD
+    A[Browser Client] -- 1. Request Page --> B[Flask Server]
+    B -- 2. Serve static SPA --> A
+    
+    A -- 3. Fetch Updates /api/notes --> B
+    B -- 4a. Read Cache / Valid? --> C(In-Memory Cache)
+    C -- Yes: Return Data --> B
+    
+    B -- 4b. Cache Expired / Force Refresh? --> D[Google Cloud Atom Feed]
+    D -- 5. Fetch Atom XML --> B
+    B -- 6. Parse XML + BS4 Segmenter --> E[Clean Structured JSON]
+    E -- 7. Update Cache & Return --> B
+    
+    A -- 8. Click Share on X --> F[Native Dialog Modal]
+    F -- 9. Calc Character Safe Draft --> G[X Web Intent Page]
+```
+
+---
+
+## 🌟 Key Features
+
+### 🔄 Intelligent Cache & Parser
+* **Granular Extraction**: Parses the daily feed items and splits entries using BeautifulSoup to isolate separate update cards (e.g. distinguishing Features, Issues, Changes, and Deprecations published on the same day).
+* **Caching Layer**: Implements an in-memory cache on the Flask server with a 5-minute timeout window.
+* **Resilience Fallback**: If connection to the Google Cloud feed fails, the server serves the warm cache instead of presenting a server error page.
+
+### 🎨 Premium Glassmorphic Design System
+* **Fluid Layout**: Grid-based responsive design that shifts layouts for desktop, tablet, and mobile displays.
+* **Modern Aesthetic**: Deep space colors (`#080a0f`), glassmorphic overlays (`backdrop-filter`), tailored color badges, custom animated scrollbars, and staggered fade-in animations.
+* **Skeleton Loaders**: Provides shimer-effect CSS skeleton cards while data is fetched from the server.
+
+### 🐦 Smart X (Twitter) Integration
+* **Character Safety**: Uses a dynamic tweet template generator that calculates exact lengths of static texts (titles, dates, links, hashtags) and truncates *only* the content body text to guarantee the post is strictly under the 280-character limit.
+* **Visual Progress Ring**: An interactive SVG circular progress indicator that turns orange as the user approaches the limit, and red when the limit is exceeded.
+* **No APIs Required**: Utilizes X Web Intent links to dispatch drafts securely using the user's active browser session.
+
+---
+
+## 📂 Project Directory Structure
 
 ```text
 bq-release-notes/
-├── app.py              # Flask server, Atom XML parser, cache manager, & JSON API
+├── app.py              # Flask server, XML parser, cache manager, & REST API
+├── .gitignore          # Exclusion patterns for virtualenvs, cache, & OS files
 ├── README.md           # Documentation
 ├── templates/
-│   └── index.html      # HTML5 dashboard layout & native dialog tweet composer
+│   └── index.html      # HTML5 Single Page Application & Modal Composer
 └── static/
     ├── css/
-    │   └── style.css   # Vanilla CSS custom variables, layout, animations & loaders
+    │   └── style.css   # Custom CSS Variables, Animations, Badges, & Skeleton layouts
     └── js/
-        └── app.js      # Client-side state manager, search, filtering & composer logic
+        └── app.js      # SPA state, searching, filter logic, & Dialog controller
 ```
 
 ---
 
-## Getting Started
+## 🚀 Getting Started
 
 ### Prerequisites
 
-- Python 3.7+
-- Flask (`pip install Flask`)
-- BeautifulSoup4 (`pip install beautifulsoup4`)
+* Python 3.7+
+* Flask
+* BeautifulSoup4
 
-*Note: The environment is already pre-configured with these packages, so you can run the server directly!*
-
-### Running the Server
-
-Start the application by running the following command in the project directory:
-
+Ensure dependencies are installed:
 ```bash
-python3 app.py
+pip install Flask beautifulsoup4
 ```
 
-The server will start on port `5001` (to prevent conflicts with macOS AirPlay, which uses port `5000`):
+### Running Locally
 
-```text
- * Serving Flask app 'app'
- * Debug mode: on
- * Running on http://127.0.0.1:5001
-```
-
-Open your browser and navigate to **[http://localhost:5001](http://localhost:5001)** to use the dashboard!
+1. Clone or navigate to the project repository:
+   ```bash
+   cd /Users/arnavsingh/bq-release-notes
+   ```
+2. Start the Flask application:
+   ```bash
+   python3 app.py
+   ```
+3. Open your browser and navigate to:
+   **[http://localhost:5001](http://localhost:5001)**
+   *(We run on port `5001` to prevent conflicts with macOS AirPlay, which occupies port `5000`)*
 
 ---
 
-## Technical Details
+## 🔌 API Reference
 
-### Feed Parsing & Itemization
-Google Cloud publish daily feeds grouped by date. Within a single day, there might be multiple updates (e.g., one Feature and one Known Issue).
-The backend parser:
-1. Loads the Atom feed.
-2. Loops through the `<entry>` items (dates).
-3. Parses the inner CDATA HTML with `BeautifulSoup` to find `<h3>` elements (types of updates like "Feature", "Issue").
-4. Collects sibling nodes (paragraphs, lists, code blocks) between consecutive `<h3>` elements and saves them as distinct release note items.
-5. Emits items as clean structured JSON.
+### Get Release Notes
+Fetches cached or fresh release notes parsed from the Google Cloud feed.
 
-### Tweet Length Truncation
-To prevent truncated links or invalid long tweets on X, the JavaScript code calculates the exact length of the static prefix (`📢 BigQuery Update (Date): [TYPE]`), the link, and hashtags (`#BigQuery #GoogleCloud`). It subtracts this length from the 280-character maximum and trims the main description text with an ellipsis (`...`) only if it exceeds this remainder.
-This ensures your posts are always valid and fully formatted!
+* **URL**: `/api/notes`
+* **Method**: `GET`
+* **Query Parameters**:
+  * `refresh` (optional): Set to `true` to force bypass the server cache and reload notes directly from the Google Cloud feed.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "last_updated": 1781602931.294,
+    "notes": [
+      {
+        "id": "item_1",
+        "date": "June 15, 2026",
+        "date_iso": "2026-06-15",
+        "updated": "2026-06-15T00:00:00-07:00",
+        "type": "Feature",
+        "html": "<p>Use Gemini Cloud Assist to analyze SQL queries...</p>",
+        "text": "Use Gemini Cloud Assist to analyze SQL queries and receive recommendations to optimize query performance in BigQuery. This feature is in Preview.",
+        "link": "https://docs.cloud.google.com/bigquery/docs/release-notes#June_15_2026"
+      }
+    ]
+  }
+  ```
+
+---
+
+## 🛠️ Standards & Compatibility
+
+### HTML5 Native Overlays & Dialogs
+The sharing composer uses the native HTML5 `<dialog>` element.
+* **Native Dismissal**: Configured with `closedby="any"` to automatically support closing via backdrop click or pressing `Esc` natively.
+* **Safari & Legacy Support**: Includes a JavaScript fallback listener checking coordinates inside the dialog's bounding rect (`getBoundingClientRect()`) to enable click-outside dismissal in Safari and older browser releases.
+
+### Design System Tokens (CSS Variables)
+Colors and timings are standardized as CSS variables in [style.css](file:///Users/arnavsingh/bq-release-notes/static/css/style.css):
+* `--bg-page`: `#080a0f` (Base background)
+* `--bg-sidebar`: `#0f121a` (Control panel background)
+* `--bg-card`: `#151821` (Card elements background)
+* `--primary`: `#3b82f6` (Google/Brand blue accent)
+* `--success`: `#10b981` (Feature badges)
+* `--danger`: `#ef4444` (Issue badges)
